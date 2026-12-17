@@ -235,6 +235,7 @@ function mostrarErroEp() {
 
 async function main() {
   $('voltar').href = urlComIdioma(BASE_PATH + '/');
+  if ($('logo-inicio')) $('logo-inicio').href = urlComIdioma(BASE_PATH + '/');
   $('comentarios-titulo').textContent = t('COMENTARIOS');
   $('btn-comentar').textContent = t('COMENTAR');
   $('aviso-ep').hidden = true;

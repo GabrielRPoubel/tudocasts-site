@@ -771,6 +771,20 @@ $('player-fechar').addEventListener('click', () => {
 });
 
 (async function iniciar() {
+  const logoInicio = $('logo-inicio');
+  if (logoInicio) {
+    logoInicio.href = urlComIdioma(BASE_PATH + '/');
+    logoInicio.addEventListener('click', (e) => {
+      e.preventDefault();
+      state.filter = null;
+      state.modo = null;
+      state.busca = '';
+      if ($('busca')) $('busca').value = '';
+      renderAuth();
+      renderUsuarios();
+      carregar();
+    });
+  }
   aplicarTraducao();
   await descobrirApi();
   api('/api/hits')

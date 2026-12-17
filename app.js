@@ -73,6 +73,7 @@ async function api(caminho, opcoes = {}, revalidar = true) {
         init.targetAddressSpace = 'loopback';
       }
       const resposta = await fetch(base + caminho, init);
+      API_BASE = base;
       let dados = {};
       try { dados = await resposta.json(); } catch (_) { /* resposta sem JSON */ }
       if (!resposta.ok) {
@@ -186,7 +187,7 @@ function mostrarIndisponivel() {
 
   const links = document.createElement('div');
   links.className = 'aviso-links';
-  [[t('ABRIR_LOCAL'), 'http://localhost:3000/'], [t('ABRIR_REDE'), 'http://192.168.1.3:3000/']]
+  [[t('ABRIR_LOCAL'), 'http://localhost:3000/'], [t('ABRIR_REDE'), 'http://127.0.0.1:3000/']]
     .forEach(([texto, href]) => {
       const a = document.createElement('a');
       a.textContent = texto;
@@ -238,8 +239,16 @@ function renderUsuarios() {
     return;
   }
   for (const u of state.users) {
-    const linha = no('a', 'usuario' + (state.filter === u.login ? ' ativo' : null));
+    const linha = no('a', 'usuario' + (state.filter === u.login ? ' ativo' : ''));
     linha.href = urlDoAutor(u.login);
+    linha.addEventListener('click', (e) => {
+      e.preventDefault();
+      state.filter = u.login;
+      state.modo = null;
+      renderAuth();
+      renderUsuarios();
+      carregar();
+    });
     linha.appendChild(document.createTextNode(u.login + ' '));
     linha.appendChild(no('span', 'qtd', '[' + u.count + ']'));
     box.appendChild(linha);
@@ -348,7 +357,7 @@ function renderFeed() {
     tr.appendChild(tdTitulo);
 
     const tdPlay = no('td');
-    const botao = no('button', 'btn-play' + (state.tocando === p.id ? ' tocando' : null),
+    const botao = no('button', 'btn-play' + (state.tocando === p.id ? ' tocando' : ''),
       state.tocando === p.id ? '||' : '>');
     botao.addEventListener('click', () => tocar(p));
     tdPlay.appendChild(botao);
@@ -365,16 +374,41 @@ function renderFeed() {
   box.appendChild(tabela);
 }
 
+const velocidadesFeed = ['1', '1.25', '1.5', '2', '0.75'];
+let indiceVelFeed = 0;
+
+function atualizarBarraPlayer(p) {
+  const barra = $('player-barra');
+  if (!barra) return;
+  if (!state.tocando || !p) {
+    barra.hidden = true;
+    return;
+  }
+  barra.hidden = false;
+  $('player-titulo').textContent = p.title;
+  $('player-toggle').textContent = player.paused ? '>' : '||';
+  $('player-tempo-total').textContent = tempo(p.duration);
+}
+
 function tocar(p) {
   if (state.tocando === p.id) {
-    player.pause();
-    state.tocando = null;
-    renderFeed();
+    if (player.paused) {
+      player.play().then(() => { atualizarBarraPlayer(p); renderFeed(); }).catch(() => msg('', true));
+    } else {
+      player.pause();
+      state.tocando = null;
+      atualizarBarraPlayer(null);
+      renderFeed();
+    }
     return;
   }
   const sufixo = (p.isPublic ? '' : '?token=' + encodeURIComponent(state.token));
   player.src = API_BASE + '/api/podcasts/' + encodeURIComponent(p.id) + '/stream' + sufixo;
-  player.play().then(() => { state.tocando = p.id; renderFeed(); }).catch(() => msg('', true));
+  player.play().then(() => {
+    state.tocando = p.id;
+    atualizarBarraPlayer(p);
+    renderFeed();
+  }).catch(() => msg('', true));
 }
 
 function baixar(p) {
@@ -708,14 +742,37 @@ document.querySelectorAll('#menu-idioma button').forEach((b) => {
 
 $('senha').addEventListener('keydown', (e) => { if (e.key === 'Enter') autenticar('/api/login'); });
 $('login').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('senha').focus(); });
-player.addEventListener('ended', () => { state.tocando = null; renderFeed(); });
-
-window.addEventListener('unhandledrejection', () => msg('', true));
-window.addEventListener('error', () => msg('', true));
+player.addEventListener('ended', () => { state.tocando = null; atualizarBarraPlayer(null); renderFeed(); });
+player.addEventListener('timeupdate', () => {
+  if (!player.duration) return;
+  $('player-tempo-atual').textContent = tempo(player.currentTime);
+  $('player-progresso').value = String(Math.round((player.currentTime / player.duration) * 1000));
+});
+$('player-progresso').addEventListener('input', () => {
+  if (player.duration) player.currentTime = (Number($('player-progresso').value) / 1000) * player.duration;
+});
+$('player-toggle').addEventListener('click', () => {
+  if (player.paused) player.play().catch(() => {});
+  else player.pause();
+  $('player-toggle').textContent = player.paused ? '>' : '||';
+});
+$('player-vel').addEventListener('click', () => {
+  indiceVelFeed = (indiceVelFeed + 1) % velocidadesFeed.length;
+  const v = velocidadesFeed[indiceVelFeed];
+  player.playbackRate = Number(v);
+  $('player-vel').textContent = v + 'x';
+});
+$('player-fechar').addEventListener('click', () => {
+  player.pause();
+  player.removeAttribute('src');
+  state.tocando = null;
+  atualizarBarraPlayer(null);
+  renderFeed();
+});
 
 (async function iniciar() {
-  await descobrirApi();
   aplicarTraducao();
+  await descobrirApi();
   api('/api/hits')
     .then((d) => { $('hits').textContent = d.hits; })
     .catch(() => { $('hits').textContent = '???'; });

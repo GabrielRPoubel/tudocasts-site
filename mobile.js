@@ -4,18 +4,33 @@ const $ = (id) => document.getElementById(id);
 const player = $('player');
 
 const SITE_DOMAINS = ['gabrielrpoubel.github.io', 'tudocasts.com.br', 'www.tudocasts.com.br', 'tudocasts.com', 'www.tudocasts.com'];
-let API_BASE = '';
+const BASE_PATH = location.pathname.startsWith('/tudocasts-site') ? '/tudocasts-site' : '';
+let API_BASES = (SITE_DOMAINS.includes(location.hostname.toLowerCase()) || !!BASE_PATH)
+  ? ['http://localhost:3000', 'http://127.0.0.1:3000'] : [''];
+let API_BASE = API_BASES[0];
 
-async function descobrirApi() {
-  if (!SITE_DOMAINS.includes(location.hostname.toLowerCase())) return;
+async function buscarTunnelDados() {
   try {
-    const resposta = await fetch('/tunnel-url.json', { cache: 'no-store' });
+    const resposta = await fetch(new URL('tunnel-url.json', document.baseURI).href, { cache: 'no-store' });
     if (resposta.ok) {
       const dados = await resposta.json();
-      if (dados.proxy && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/i.test(dados.proxy)) API_BASE = dados.proxy;
-      else if (dados.url && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(dados.url)) API_BASE = dados.url;
+      return {
+        url: dados.url && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(dados.url) ? dados.url : '',
+        proxy: dados.proxy && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/i.test(dados.proxy) ? dados.proxy : '',
+      };
     }
   } catch (_) { /* sem URL publicada */ }
+  return { url: '', proxy: '' };
+}
+
+async function descobrirApi() {
+  if (!noSite()) return;
+  const dados = await buscarTunnelDados();
+  API_BASES = [];
+  if (dados.proxy) API_BASES.push(dados.proxy);
+  if (dados.url) API_BASES.push(dados.url);
+  API_BASES.push('http://localhost:3000', 'http://127.0.0.1:3000');
+  API_BASE = API_BASES[0];
 }
 
 const state = {
@@ -25,9 +40,10 @@ const state = {
   favoritos: [],
   depois: [],
   view: 'feed',
-  filtroUsuario: null,
+  filtroUsuario: new URLSearchParams(location.search).get('user') || null,
   busca: '',
   tocando: null,
+  tocandoEp: null,
   imagemPara: null,
   episodio: null,
   querUpload: false,
@@ -39,19 +55,39 @@ function msg(texto, erro) {
   el.style.color = erro ? '#fff' : '#b3b3b3';
 }
 
-async function api(caminho, opcoes = {}) {
+async function api(caminho, opcoes = {}, revalidar = true) {
   const headers = Object.assign({}, opcoes.headers || {});
   if (state.token) headers.Authorization = 'Bearer ' + state.token;
   if (opcoes.body && !(opcoes.body instanceof FormData)) headers['Content-Type'] = 'application/json';
-  const resposta = await fetch(API_BASE + caminho, { ...opcoes, headers });
-  let dados = {};
-  try { dados = await resposta.json(); } catch (_) { /* resposta sem JSON */ }
-  if (!resposta.ok) {
-    const erro = new Error(dados.error || 'ERRO HTTP ' + resposta.status);
-    erro.status = resposta.status;
-    throw erro;
+
+  let ultimoErro = null;
+  for (const base of API_BASES) {
+    try {
+      const init = { ...opcoes, headers };
+      if (noSite() && /^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(base)) {
+        init.targetAddressSpace = 'loopback';
+      }
+      const resposta = await fetch(base + caminho, init);
+      API_BASE = base;
+      let dados = {};
+      try { dados = await resposta.json(); } catch (_) { /* resposta sem JSON */ }
+      if (!resposta.ok) {
+        const erro = new Error(dados.error || 'ERRO HTTP ' + resposta.status);
+        erro.status = resposta.status;
+        throw erro;
+      }
+      return dados;
+    } catch (e) {
+      if (e.status) throw e;
+      ultimoErro = e;
+    }
   }
-  return dados;
+  if (noSite() && revalidar) {
+    const anterior = API_BASES.join('|');
+    await descobrirApi();
+    if (API_BASES.join('|') !== anterior) return api(caminho, opcoes, false);
+  }
+  throw ultimoErro || new Error('FALHA DE REDE');
 }
 
 function el(tag, classe, texto) {
@@ -126,19 +162,23 @@ function slug(texto) {
 function urlEp(p) {
   const parametros = new URLSearchParams();
   parametros.set('lang', idiomaAtual);
-  if (noSite()) parametros.set('mobile', '1');
-  return '/mobile/' + encodeURIComponent(p.ownerLogin) + '/' + encodeURIComponent(slug(p.title)) + '?' + parametros.toString();
+  const slugCaminho = encodeURIComponent(p.ownerLogin) + '/' + encodeURIComponent(slug(p.title));
+  if (noSite()) {
+    parametros.set('mobile', '1');
+    return BASE_PATH + '/mobile.html?ep=' + encodeURIComponent(slugCaminho) + '&' + parametros.toString();
+  }
+  return '/mobile/' + slugCaminho + '?' + parametros.toString();
 }
 
 function noSite() {
-  return SITE_DOMAINS.includes(location.hostname.toLowerCase());
+  return SITE_DOMAINS.includes(location.hostname.toLowerCase()) || !!BASE_PATH;
 }
 
 function urlInicio() {
   const p = new URLSearchParams();
   p.set('lang', idiomaAtual);
   if (noSite()) p.set('mobile', '1');
-  return '/mobile.html?' + p.toString();
+  return BASE_PATH + '/mobile.html?' + p.toString();
 }
 
 function urlUsuario(login) {
@@ -146,13 +186,14 @@ function urlUsuario(login) {
   p.set('lang', idiomaAtual);
   p.set('user', login);
   if (noSite()) p.set('mobile', '1');
-  return '/mobile.html?' + p.toString();
+  return BASE_PATH + '/mobile.html?' + p.toString();
 }
 
 function caminhos() {
   const ep = new URLSearchParams(location.search).get('ep');
   if (ep) return ep.split('/').filter(Boolean);
   const partes = location.pathname.split('/').filter(Boolean);
+  if (partes[0] === 'tudocasts-site') partes.shift();
   if (partes[0] === 'mobile') partes.shift();
   return partes;
 }
@@ -168,6 +209,18 @@ function aplicarTraducao() {
   document.documentElement.classList.remove('aguardando-idioma');
 }
 
+function atualizarMiniPlayer() {
+  const mini = $('mini-player');
+  if (!mini) return;
+  const mostrar = state.view !== 'episodio' && !!state.tocando && !!state.tocandoEp;
+  mini.hidden = !mostrar;
+  document.body.classList.toggle('com-player', mostrar);
+  if (!mostrar) return;
+  $('mini-play').textContent = player.paused ? '>' : '||';
+  $('mini-titulo').textContent = state.tocandoEp.title;
+  $('mini-titulo').href = urlEp(state.tocandoEp);
+}
+
 function atualizarCabecalho() {
   const ep = state.view === 'episodio';
   const formulario = state.view === 'upload' || state.view === 'conta';
@@ -175,6 +228,7 @@ function atualizarCabecalho() {
   $('busca-box').hidden = ep || formulario;
   $('nav-inferior').hidden = ep;
   document.body.classList.toggle('com-nav', !ep);
+  atualizarMiniPlayer();
 
   const titulos = {
     feed: 'TUDOCASTS', favoritos: t('FAVORITOS'), depois: t('VER_DEPOIS'),
@@ -191,8 +245,11 @@ function atualizarCabecalho() {
 function irPara(view) {
   if (view === 'upload' && !state.me) view = 'conta';
   if (view === 'conta' || view === 'upload') msg('');
-  player.pause();
-  state.tocando = null;
+  if (view === 'episodio') {
+    player.pause();
+    state.tocando = null;
+    state.tocandoEp = null;
+  }
   state.view = view;
   if (view !== 'episodio') state.episodio = null;
   $('menu-idioma').hidden = true;
@@ -231,6 +288,15 @@ async function carregar(inicial) {
     if (inicial) msg(state.me ? t('TERCEIROS') : t('CRIAR_CONTA_DICA'));
   } catch (e) {
     msg(t('FALHA_CARREGAR', e.message), true);
+    const app = $('app');
+    if (app && state.view !== 'episodio') {
+      app.textContent = '';
+      const box = el('div', 'card');
+      box.appendChild(el('p', 'secao-titulo', t('SERVIDOR_OFF_TITULO')));
+      box.appendChild(el('p', 'dica', t('SERVIDOR_OFF_DICA')));
+      box.appendChild(botao(t('TENTAR'), () => carregar(), 'primario largo'));
+      app.appendChild(box);
+    }
   }
 }
 
@@ -535,11 +601,21 @@ async function renderEpisodio(app) {
 
 function tocar(p) {
   if (state.tocando === p.id) {
-    player.pause(); state.tocando = null; render(); return;
+    if (player.paused) {
+      player.play().then(() => { atualizarMiniPlayer(); render(); }).catch(() => msg('', true));
+    } else {
+      player.pause(); state.tocando = null; state.tocandoEp = null; render();
+    }
+    return;
   }
   const sufixo = p.isPublic ? '' : '?token=' + encodeURIComponent(state.token);
   player.src = API_BASE + '/api/podcasts/' + encodeURIComponent(p.id) + '/stream' + sufixo;
-  player.play().then(() => { state.tocando = p.id; render(); }).catch(() => msg('', true));
+  player.play().then(() => {
+    state.tocando = p.id;
+    state.tocandoEp = p;
+    atualizarMiniPlayer();
+    render();
+  }).catch(() => msg('', true));
 }
 
 function baixar(p) {
@@ -619,7 +695,7 @@ async function fazerUpload(arquivoInput, tituloInput, descricaoInput, imagemInpu
   try {
     await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/podcasts');
+      xhr.open('POST', API_BASE + '/api/podcasts');
       xhr.setRequestHeader('Authorization', 'Bearer ' + state.token);
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable) msg(t('ENVIANDO') + ' ' + Math.round((e.loaded / e.total) * 100) + '%');
@@ -681,7 +757,9 @@ async function trocarSenha(atualInput, novaInput) {
 
 async function sair() {
   try { await api('/api/logout', { method: 'POST' }); } catch (_) { /* já saiu */ }
+  player.pause(); player.removeAttribute('src');
   state.token = ''; state.me = null; state.favoritos = []; state.depois = []; state.querUpload = false;
+  state.tocando = null; state.tocandoEp = null;
   localStorage.removeItem('podcast_exe_token');
   msg(t('SAIDA'));
   irPara('feed');
@@ -745,16 +823,32 @@ document.querySelectorAll('.menu-idioma button').forEach((b) => {
       if (ep) params.set('ep', ep);
       if (state.filtroUsuario) params.set('user', state.filtroUsuario);
     }
-    location.href = '/mobile.html?' + params.toString();
+    location.href = BASE_PATH + '/mobile.html?' + params.toString();
   });
 });
 
-player.addEventListener('ended', () => { state.tocando = null; });
-window.addEventListener('unhandledrejection', () => msg('', true));
-window.addEventListener('error', () => msg('', true));
+player.addEventListener('ended', () => { state.tocando = null; state.tocandoEp = null; atualizarMiniPlayer(); });
+player.addEventListener('timeupdate', () => {
+  if (state.view !== 'episodio' && state.tocando) {
+    $('mini-tempo').textContent = tempo(player.currentTime);
+  }
+});
+$('mini-play').addEventListener('click', () => {
+  if (player.paused) player.play().catch(() => {});
+  else player.pause();
+  $('mini-play').textContent = player.paused ? '>' : '||';
+});
+$('mini-fechar').addEventListener('click', () => {
+  player.pause();
+  player.removeAttribute('src');
+  state.tocando = null;
+  state.tocandoEp = null;
+  atualizarMiniPlayer();
+  if (state.view === 'feed' || state.view === 'favoritos' || state.view === 'depois') render();
+});
 
 (async function iniciar() {
-  await descobrirApi();
   aplicarTraducao();
+  await descobrirApi();
   carregar(true);
 })();

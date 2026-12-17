@@ -58,6 +58,7 @@ async function api(caminho, opcoes = {}, revalidar = true) {
         init.targetAddressSpace = 'loopback';
       }
       const resposta = await fetch(base + caminho, init);
+      API_BASE = base;
       let dados = {};
       try { dados = await resposta.json(); } catch (_) { /* resposta sem JSON */ }
       if (!resposta.ok) {
@@ -217,10 +218,28 @@ function configurarAudio() {
   }
 }
 
+function mostrarErroEp() {
+  const box = $('aviso-ep');
+  if (!box) return;
+  box.hidden = false;
+  box.textContent = '';
+  const aviso = no('div', 'aviso-servidor');
+  aviso.appendChild(no('h3', null, t('SERVIDOR_OFF_TITULO')));
+  aviso.appendChild(no('p', null, t('SERVIDOR_OFF_DICA')));
+  const tentar = no('button', null, t('TENTAR'));
+  tentar.type = 'button';
+  tentar.addEventListener('click', () => { box.hidden = true; main(); });
+  aviso.appendChild(tentar);
+  box.appendChild(aviso);
+}
+
 async function main() {
   $('voltar').href = urlComIdioma(BASE_PATH + '/');
   $('comentarios-titulo').textContent = t('COMENTARIOS');
   $('btn-comentar').textContent = t('COMENTAR');
+  $('aviso-ep').hidden = true;
+  $('status-ep').hidden = false;
+  statusEp(t('CARREGANDO'));
 
   const partes = location.pathname.split('/').filter(Boolean);
   if (partes[0] === 'tudocasts-site') partes.shift();
@@ -311,6 +330,7 @@ async function main() {
     await carregarComentarios();
   } catch (e) {
     statusEp('', !e.status);
+    if (!e.status) mostrarErroEp();
   }
 }
 
@@ -337,10 +357,9 @@ document.querySelectorAll('#menu-idioma button').forEach((b) => {
 
 $('btn-comentar').addEventListener('click', comentar);
 $('texto-comentario').addEventListener('keydown', (e) => { if (e.key === 'Enter') comentar(); });
-window.addEventListener('unhandledrejection', () => statusEp('', true));
 
 (async function iniciar() {
-  await descobrirApi();
   aplicarTraducao();
+  await descobrirApi();
   await main();
 })();

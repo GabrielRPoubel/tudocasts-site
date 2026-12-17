@@ -22,7 +22,8 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
-body.com-nav { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+body.com-nav { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+body.com-nav.com-player { padding-bottom: calc(136px + env(safe-area-inset-bottom)); }
 
 .aguardando-idioma .topo,
 .aguardando-idioma #app,
@@ -168,7 +169,21 @@ a { color: var(--texto); }
 .comentario .btn { min-height: 36px; padding: 4px 8px; font-size: 12px; }
 .voltar-feed { display: block; text-align: center; margin: 24px 0 8px; min-height: 44px; line-height: 44px; }
 
-/* ---------- NAVEGAÇÃO INFERIOR ---------- */
+/* ---------- MINI PLAYER E NAVEGAÇÃO INFERIOR ---------- */
+.mini-player {
+  position: fixed; left: 0; right: 0;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 19;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px;
+  background: #0d0d0d; border-top: 1px solid var(--linha);
+}
+.mini-player .btn { min-height: 40px; min-width: 40px; padding: 4px 8px; }
+.mini-titulo {
+  flex: 1; min-width: 0; color: #fff; font-size: 13px; font-weight: bold;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none;
+}
+
 .nav-inferior {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: flex; background: #000;
@@ -176,11 +191,12 @@ a { color: var(--texto); }
   padding-bottom: env(safe-area-inset-bottom);
 }
 .nav-inferior button {
-  flex: 1; min-height: 64px; padding: 0;
+  flex: 1; min-height: 64px; padding: 6px 2px;
   background: none; border: 0; border-top: 2px solid transparent;
-  color: var(--suave); font-size: 24px;
-  display: flex; align-items: center; justify-content: center;
+  color: var(--suave); font-size: 20px; line-height: 1.1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
 }
+.nav-inferior button small { font-size: 10px; letter-spacing: 0.3px; }
 .nav-inferior button.ativo { color: #fff; border-top-color: #fff; }
 .nav-inferior svg {
   width: 26px; height: 26px;

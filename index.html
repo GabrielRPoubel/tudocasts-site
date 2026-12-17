@@ -19,7 +19,7 @@
     })();
   </script>
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261124d">
+  <link rel="stylesheet" href="styles.css?v=20261216b">
 </head>
 <body>
 
@@ -110,6 +110,15 @@
     </td>
     <td id="main" valign="top">
       <div class="caixa">
+        <div id="player-barra" class="player-barra" hidden>
+          <button id="player-toggle" type="button" class="btn-play">||</button>
+          <span id="player-titulo" class="player-titulo"></span>
+          <span id="player-tempo-atual">0:00</span>
+          <input id="player-progresso" type="range" min="0" max="1000" value="0">
+          <span id="player-tempo-total">0:00</span>
+          <button id="player-vel" type="button">1x</button>
+          <button id="player-fechar" type="button">×</button>
+        </div>
         <div id="feed-titulo"><b data-i18n="FEED_GERAL">:: FEED GERAL ::</b></div>
         <div id="ordem"></div>
         <div id="feed"></div>
@@ -127,7 +136,7 @@
 
 <input id="troca-imagem" type="file" accept="image/*" hidden>
 <audio id="player" preload="none"></audio>
-<script src="i18n.js?v=20261124d"></script>
-<script src="app.js?v=20261124d"></script>
+<script src="i18n.js?v=20261216b"></script>
+<script src="app.js?v=20261216b"></script>
 </body>
 </html>

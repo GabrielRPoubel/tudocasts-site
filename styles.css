@@ -61,12 +61,9 @@ button:hover { background: #e6e6e6; color: #000; }
 .auth {
   border: 1px solid #808080;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
-  overflow-x: auto;
-  white-space: nowrap;
-  scrollbar-width: thin;
+  gap: 6px;
 }
 #campos-login, #botoes-login { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
 .auth input, .auth button {
@@ -89,7 +86,8 @@ button:hover { background: #e6e6e6; color: #000; }
 .upload input::placeholder { color: #737373; }
 .upload button { border-color: #a6a6a6; color: #ffffff; }
 .upload button:hover { background: #d9d9d9; color: #000; }
-.upload label { display: inline-block; margin: 3px 6px 3px 0; max-width: 100%; overflow-wrap: anywhere; }
+.upload label { display: block; margin: 6px 0; max-width: 100%; overflow-wrap: anywhere; }
+.upload label > input[type="text"], .upload label > input[type="file"] { margin-left: 4px; }
 .upload .campo-descricao { display: block; margin: 6px 0; width: 100%; }
 .upload textarea {
   width: 100%;
@@ -217,6 +215,14 @@ footer p { margin: 2px 0; }
   .controles-ep input[type=range] { width: 100%; }
   #novo-comentario { width: 100%; }
 }
+
+.player-barra {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  border: 1px solid #808080; padding: 6px 8px; margin-bottom: 8px; background: #0d0d0d;
+}
+.player-barra .player-titulo { flex: 1 1 160px; color: #fff; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-barra input[type=range] { flex: 1 1 140px; min-width: 100px; accent-color: #fff; }
+.player-barra span { font-size: 12px; color: #b3b3b3; }
 
 .aviso-servidor { border: 1px solid #fff; padding: 14px; margin: 6px 0; }
 .aviso-servidor h3 { margin: 0 0 8px; font-size: 15px; color: #fff; }
